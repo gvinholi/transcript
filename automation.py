@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright
 
 from collector import collect_transcript
 from extractor import export_transcript
+from progress import reset_progress, update_progress
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -32,10 +33,15 @@ def run_extraction(url, title):
     url = validate_url(url)
 
     if not browser_lock.acquire(blocking=False):
-        raise RuntimeError("Já existe uma extração em andamento.")
+        raise RuntimeError(
+            "Já existe uma extração em andamento."
+        )
 
     try:
+        reset_progress()
+
         with sync_playwright() as playwright:
+
             context = playwright.chromium.launch_persistent_context(
                 user_data_dir=str(PROFILE_DIR),
                 headless=True,
@@ -53,10 +59,18 @@ def run_extraction(url, title):
                     else context.new_page()
                 )
 
+                update_progress(
+                    message="Carregando reunião..."
+                )
+
                 page.goto(
                     url,
                     wait_until="domcontentloaded",
                     timeout=60000
+                )
+
+                update_progress(
+                    message="Localizando transcrição..."
                 )
 
                 container = page.locator(
@@ -76,7 +90,17 @@ def run_extraction(url, title):
                     )
                 )
 
+                update_progress(
+                    message="Iniciando coleta das falas...",
+                    total_blocks=len(expected_indexes),
+                    collected_blocks=0
+                )
+
                 transcript = collect_transcript(page)
+
+                update_progress(
+                    message="Validando integridade..."
+                )
 
                 expected_indexes.update(
                     container.locator(
@@ -96,13 +120,15 @@ def run_extraction(url, title):
                 )
 
                 total = len(expected_indexes)
+
                 collected = len(
                     expected_indexes & collected_indexes
                 )
 
-                progress = round(
-                    collected / total * 100, 2
-                ) if total else 0
+                progress = (
+                    round(collected / total * 100, 2)
+                    if total else 0
+                )
 
                 complete = (
                     total > 0
@@ -116,9 +142,28 @@ def run_extraction(url, title):
                         "Nenhuma fala foi coletada."
                     )
 
+                update_progress(
+                    message="Gerando arquivos TXT e Markdown..."
+                )
+
                 txt_path, md_path = export_transcript(
                     transcript,
-                    title=title if complete else f"{title}_PARCIAL"
+                    title=(
+                        title
+                        if complete
+                        else f"{title}_PARCIAL"
+                    )
+                )
+
+                update_progress(
+                    status="completed" if complete else "partial",
+                    message=(
+                        "Extração concluída!"
+                        if complete
+                        else "Extração parcial"
+                    ),
+                    total_blocks=total,
+                    collected_blocks=collected
                 )
 
                 return {
@@ -137,6 +182,14 @@ def run_extraction(url, title):
 
             finally:
                 context.close()
+
+    except Exception:
+        update_progress(
+            status="error",
+            message="Erro durante a extração."
+        )
+
+        raise
 
     finally:
         browser_lock.release()

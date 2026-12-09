@@ -1,5 +1,7 @@
+
 import time
 from extractor import extract_transcript
+from progress import update_progress
 
 
 def get_container(page):
@@ -30,11 +32,15 @@ def scroll_container(container, amount):
 
 
 def scroll_to_top(container):
-    container.evaluate("(element) => { element.scrollTop = 0; }")
+    container.evaluate(
+        "(element) => { element.scrollTop = 0; }"
+    )
 
 
 def scroll_to_bottom(container):
-    container.evaluate("(element) => { element.scrollTop = element.scrollHeight; }")
+    container.evaluate(
+        "(element) => { element.scrollTop = element.scrollHeight; }"
+    )
 
 
 def collect_current_blocks(container, collected):
@@ -42,10 +48,13 @@ def collect_current_blocks(container, collected):
     blocks = extract_transcript(html)
 
     new_items = 0
+
     for block in blocks:
         idx = block["index"]
+
         if idx not in collected:
             new_items += 1
+
         collected[idx] = block
 
     return new_items, len(blocks)
@@ -54,10 +63,16 @@ def collect_current_blocks(container, collected):
 def infer_expected_total(collected):
     if not collected:
         return None
+
     return max(collected.keys()) + 1
 
 
-def collect_transcript(page, max_rounds=10000, idle_limit=30, wait_seconds=0.8):
+def collect_transcript(
+    page,
+    max_rounds=10000,
+    idle_limit=30,
+    wait_seconds=0.8
+):
     container = get_container(page)
 
     collected = {}
@@ -72,11 +87,22 @@ def collect_transcript(page, max_rounds=10000, idle_limit=30, wait_seconds=0.8):
     last_scroll_top = -1
 
     for round_number in range(1, max_rounds + 1):
-        new_items, loaded_now = collect_current_blocks(container, collected)
+
+        new_items, loaded_now = collect_current_blocks(
+            container,
+            collected
+        )
+
         metrics = get_scroll_metrics(container)
 
         current_total = len(collected)
         expected_total = infer_expected_total(collected)
+
+        update_progress(
+            status="running",
+            message="Coletando transcrição...",
+            collected_blocks=current_total
+        )
 
         print(
             f"[{round_number:03}] "
@@ -96,7 +122,11 @@ def collect_transcript(page, max_rounds=10000, idle_limit=30, wait_seconds=0.8):
         else:
             idle_rounds = 0
 
-        at_bottom = metrics["scrollTop"] + metrics["clientHeight"] >= metrics["scrollHeight"] - 5
+        at_bottom = (
+            metrics["scrollTop"]
+            + metrics["clientHeight"]
+            >= metrics["scrollHeight"] - 5
+        )
 
         if at_bottom and idle_rounds >= 3:
             print("\nFim do container detectado.")
@@ -106,12 +136,20 @@ def collect_transcript(page, max_rounds=10000, idle_limit=30, wait_seconds=0.8):
             print("\nLimite de iterações sem novos blocos atingido.")
             break
 
-        step = max(int(metrics["clientHeight"] * 0.50), 1)
+        step = max(
+            int(metrics["clientHeight"] * 0.50),
+            1
+        )
+
         scroll_container(container, step)
         time.sleep(wait_seconds)
 
         new_metrics = get_scroll_metrics(container)
-        if new_metrics["scrollTop"] == last_scroll_top and idle_rounds >= 3:
+
+        if (
+            new_metrics["scrollTop"] == last_scroll_top
+            and idle_rounds >= 3
+        ):
             print("\nRolagem sem progresso detectada.")
             break
 
@@ -119,5 +157,9 @@ def collect_transcript(page, max_rounds=10000, idle_limit=30, wait_seconds=0.8):
 
     print("===== FIM DA COLETA =====\n")
 
-    ordered = sorted(collected.values(), key=lambda block: block["index"])
+    ordered = sorted(
+        collected.values(),
+        key=lambda block: block["index"]
+    )
+
     return ordered

@@ -1,18 +1,22 @@
+
 from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from service import process_transcript
 from automation import run_extraction
+from progress import get_progress
 
 
 app = FastAPI(
     title="TL;DV Transcript Extractor",
     description="API de extração de transcrições",
-    version="1.2.0"
+    version="1.3.0"
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -25,20 +29,24 @@ app.add_middleware(
     allow_headers=["Content-Type"]
 )
 
+
 class TranscriptRequest(BaseModel):
     html: str
 
 
 class MeetingRequest(BaseModel):
     url: str
-    title: str = Field(min_length=1, max_length=120)
+    title: str = Field(
+        min_length=1,
+        max_length=120
+    )
 
 
 @app.get("/")
 def root():
     return {
         "application": "Transcript Extractor",
-        "version": "1.2.0",
+        "version": "1.3.0",
         "status": "online"
     }
 
@@ -50,8 +58,14 @@ def health():
     }
 
 
+@app.get("/api/progress")
+def extraction_progress():
+    return get_progress()
+
+
 @app.post("/api/extract")
 def extract(request: TranscriptRequest):
+
     if not request.html.strip():
         raise HTTPException(
             status_code=400,
@@ -70,6 +84,7 @@ def extract(request: TranscriptRequest):
 
 @app.post("/api/meeting/extract")
 def extract_meeting(request: MeetingRequest):
+
     try:
         return run_extraction(
             url=request.url,
@@ -96,8 +111,10 @@ def extract_meeting(request: MeetingRequest):
             detail="Não foi possível extrair a reunião."
         )
 
+
 @app.get("/api/download/{filename}")
 def download_file(filename: str):
+
     output_dir = (
         Path(__file__).resolve().parent / "transcricoes"
     ).resolve()
@@ -127,4 +144,3 @@ def download_file(filename: str):
         filename=file_path.name,
         media_type="text/plain"
     )
-    
