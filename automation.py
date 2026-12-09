@@ -38,10 +38,12 @@ def run_extraction(url, title):
         with sync_playwright() as playwright:
             context = playwright.chromium.launch_persistent_context(
                 user_data_dir=str(PROFILE_DIR),
-                headless=False,
+                headless=True,
                 channel="chrome",
-                viewport=None,
-                args=["--start-maximized"]
+                viewport={
+                    "width": 1920,
+                    "height": 1080
+                }
             )
 
             try:
