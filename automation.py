@@ -189,7 +189,7 @@ def run_extraction(url, title):
 
             context = playwright.chromium.launch_persistent_context(
                 user_data_dir=str(PROFILE_DIR),
-                headless=True,
+                headless=False,
                 channel="chrome",
                 viewport={
                     "width": 1920,
